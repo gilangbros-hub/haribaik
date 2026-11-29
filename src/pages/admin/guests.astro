@@ -63,6 +63,8 @@ const sent = allGuests.filter(({ active, sent }) => active && sent).length;
           <div class="md-actions">
             <button class="md-btn" type="submit">Terapkan filter</button>
             <a class="md-btn md-btn--outlined" href="/api/admin/guests/export">Unduh CSV daftar aktif</a>
+            {inactiveCount > 0 && <label><input id="select-inactive" type="checkbox" /> Pilih semua nonaktif</label>}
+            {inactiveCount > 0 && <button id="restore-selected" class="md-btn md-btn--outlined" type="button">Aktifkan terpilih</button>}
             {inactiveCount > 0 && <button id="purge-inactive" class="md-btn md-btn--outlined md-btn--danger-text" type="button">Hapus semua nonaktif ({inactiveCount})</button>}
           </div>
         </form>
@@ -79,7 +81,7 @@ const sent = allGuests.filter(({ active, sent }) => active && sent).length;
                   <td data-label="Bagikan" class="guest-share">{guest.active && canonicalUrl ? <><button class="md-btn md-btn--text" type="button" data-copy={url} aria-label={`Salin URL untuk ${guest.name}`}>Salin URL</button> {wedding && <button class="md-btn md-btn--text" type="button" data-copy={whatsappMessage(wedding, guest.name, url)} aria-label={`Salin pesan WhatsApp untuk ${guest.name}`}>Salin pesan WA</button>}</> : '—'}</td>
                   <td data-label="Aksi">{guest.active
                     ? <button class="md-btn md-btn--text md-btn--danger-text" type="button" data-remove-id={guest.id} data-remove-name={guest.name} aria-label={`Hapus ${guest.name} dari daftar aktif`}>Hapus</button>
-                    : <><button class="md-btn md-btn--text" type="button" data-restore-id={guest.id} data-restore-name={guest.name} aria-label={`Aktifkan kembali ${guest.name}`}>Aktifkan</button> <button class="md-btn md-btn--text md-btn--danger-text" type="button" data-purge-id={guest.id} data-purge-name={guest.name} aria-label={`Hapus permanen ${guest.name}`}>Hapus permanen</button></>}</td>
+                    : <><input type="checkbox" data-select-id={guest.id} aria-label={`Pilih ${guest.name}`} /> <button class="md-btn md-btn--text" type="button" data-restore-id={guest.id} data-restore-name={guest.name} aria-label={`Aktifkan kembali ${guest.name}`}>Aktifkan</button> <button class="md-btn md-btn--text md-btn--danger-text" type="button" data-purge-id={guest.id} data-purge-name={guest.name} aria-label={`Hapus permanen ${guest.name}`}>Hapus permanen</button></>}</td>
                   <td data-label="Sudah dikirim"><input type="checkbox" data-sent-id={guest.id} checked={guest.sent} disabled={!guest.active} aria-label={`Tandai undangan untuk ${guest.name} sudah dikirim`} /></td>
                 </tr>;
               })}
@@ -178,6 +180,29 @@ const sent = allGuests.filter(({ active, sent }) => active && sent).length;
           location.reload();
         } catch (error) { status.textContent = errorMessage(error); button.disabled = false; }
       }));
+      const selectBoxes = [...document.querySelectorAll<HTMLInputElement>('[data-select-id]')];
+      document.querySelector<HTMLInputElement>('#select-inactive')?.addEventListener('change', (event) => {
+        selectBoxes.forEach((box) => { box.checked = (event.currentTarget as HTMLInputElement).checked; });
+      });
+      document.querySelector<HTMLButtonElement>('#restore-selected')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget as HTMLButtonElement;
+        const status = document.querySelector<HTMLParagraphElement>('#remove-status')!;
+        const ids = selectBoxes.filter((box) => box.checked).map((box) => box.dataset.selectId!);
+        if (!ids.length) { status.textContent = 'Pilih tamu nonaktif terlebih dahulu.'; return; }
+        button.disabled = true;
+        // shortcut: one PATCH per guest via the existing endpoint, add a bulk endpoint if lists grow past a few hundred.
+        let done = 0;
+        try {
+          for (const id of ids) {
+            status.textContent = `Mengaktifkan ${done + 1} dari ${ids.length}…`;
+            const response = await fetch(`/api/admin/guests/${encodeURIComponent(id)}`, { method: 'PATCH', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ active: true }) });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Tamu gagal diaktifkan kembali.');
+            done++;
+          }
+          location.reload();
+        } catch (error) { status.textContent = `${done} tamu diaktifkan. ${errorMessage(error)}`; button.disabled = false; }
+      });
       document.querySelector<HTMLButtonElement>('#purge-inactive')?.addEventListener('click', async (event) => {
         const button = event.currentTarget as HTMLButtonElement;
         if (!confirm('Hapus permanen semua tamu nonaktif? Data tamu nonaktif tidak dapat dikembalikan.')) return;

@@ -39,7 +39,10 @@ const sent = activeGuests.filter((guest) => guest.sent).length;
       <section class="md-card" aria-labelledby="inactive-summary-title">
         <h2 id="inactive-summary-title">Tamu nonaktif ({inactiveGuests.length})</h2>
         {inactiveGuests.length
-          ? <ul>{inactiveGuests.map((guest) => <li>{guest.name}</li>)}</ul>
+          ? <>
+              <p class="md-card-hint">Tamu yang dinonaktifkan tidak dapat membuka tautan undangan.</p>
+              <div class="md-actions"><a class="md-btn md-btn--outlined" href="/admin/guests?status=inactive">Kelola tamu nonaktif</a></div>
+            </>
           : <p class="md-card-hint">Tidak ada tamu nonaktif.</p>}
       </section>
 
